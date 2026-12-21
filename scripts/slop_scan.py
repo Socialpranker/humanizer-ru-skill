@@ -364,6 +364,12 @@ MARKERS = [
         "адресова\\w+\\s+(?:проблем|вопрос|риск)\\w*|доставит\\w+\\s+ценност\\w+|делает\\s+смысл|погруж\\w+\\s+в\\s+(?:тему|мир|суть)|глубок\\w+\\s+погружени\\w+",
     ),
     (
+        # WHY: кальки из ответа Claude автору скилла 21.12.2026; у людей 13 документов из 2150 (0,6%), замер 21.12.2026 по research/corpus
+        "нейротроп",
+        "кальки: закрыть разрыв",
+        r"закры\w+\s+(?:этот\s+|тот\s+)?разрыв\w*|\bразрыв\w*\s+(?:\w+\s+){0,2}закры\w+|\bв\s+терминах\s+\w+|\bна\s+(?:ежедневной|еженедельной|регулярной|постоянной)\s+основе",
+    ),
+    (
         "нейротроп",
         "заумь: имплементировать/валидировать",
         "\\b(?:имплементир|имплементац|верифицир|валидир|нивелир|унифицир|дестабилизир|инициир|монетизир)\\w+",
@@ -592,7 +598,8 @@ def dash_allowance(words, foreign=False):
 
 # Двоеточие в середине фразы: перед ним во фразе три слова и больше, после него слово с маленькой буквы.
 # Время, ссылки, «Тема: План» и ярлык в одно-два слова («Первый: …») сюда не попадают.
-MID_COLON = re.compile(r"(?<=[A-Za-zА-Яа-яЁё»\")])\s?:[ \t]+(?=[а-яё])")
+# WHY: цитату mask_foreign заменяет пробелами, поэтому двоеточие перед цитатой видно как три пробела и больше после него.
+MID_COLON = re.compile(r"(?<=[A-Za-zА-Яа-яЁё»\")])\s?:(?:[ \t]+(?=[«\"„]?[а-яё])|[ \t]{3,}(?=\S))")
 
 
 def colon_allowance(words, foreign=False):
@@ -813,6 +820,14 @@ def split_sentences(text):
                 continue
             sents.extend(s.strip() for s in SENT_END.split(line) if s.strip())
     return sents
+
+
+LIST_MARK = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?:(?:\*\*|__)[^*_\n]*(?:\*\*|__)\s*)?")
+
+
+def list_prose(text):
+    # WHY: split_sentences пропускает строки списка, и пункт-абзац с тремя двоеточиями проходил проверку (21.12.2026)
+    return [LIST_MARK.sub("", ln) for ln in text.split("\n") if LIST_LINE.match(ln) and len(WORD.findall(ln)) >= 12]
 
 
 def paragraphs(text):
@@ -1081,7 +1096,7 @@ def scan(raw, genre=None, slides=None, foreign=False):
             "Замени запятой, точкой или скобками либо перестрой фразу с глаголом. Двоеточием не заменяй"
         )
     # Как и тире, это правило стиля: порог превышают 19% постов людей и 65–75% постов по памятке (colon_allowance).
-    colons = [] if slides is not None else mid_colons(sents)
+    colons = [] if slides is not None else mid_colons(sents + list_prose(text))
     if len(colons) > colon_allowance(words, foreign):
         flags.append(
             f"двоеточие в середине фразы: {len(colons)} на {words} слов, можно {colon_allowance(words, foreign)} "

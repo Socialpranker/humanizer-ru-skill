@@ -301,6 +301,27 @@ class TestNewMarkers2026_10(unittest.TestCase):
         self.assertEqual(len(S.DASH.findall(neutral)), 0)
         self.assertEqual(len(S.DASH.findall("слово - слово -- слово—слово")), 3)
 
+    def test_calque_close_the_gap(self):
+        labels = lambda t: [m["label"] for m in S.scan(t)["markers"]]
+        self.assertIn("кальки: закрыть разрыв", labels("Этот разрыв стоит закрыть первой фразой блока."))
+        self.assertIn("кальки: закрыть разрыв", labels("Отчёты сдаём на ежедневной основе."))
+        self.assertNotIn("кальки: закрыть разрыв", labels("Первая фраза блока связывает музей и библиотеку."))
+
+    def test_colon_inside_long_list_item_counts(self):
+        colon = lambda r: [f for f in r["flags"] if f.startswith("двоеточие в середине")]
+        item = "1. **Объект.** В тексте встречаются три названия одной вещи, и сбивает это сильнее всего: библиотека, проект и прототип.\n"
+        short = "1. Встреча: четверг\n"
+        self.assertEqual(len(colon(S.scan(item * 3))), 1)
+        self.assertEqual(colon(S.scan(short * 3)), [])
+
+    def test_colon_before_quote_counts(self):
+        # WHY: 21.12.2026 сканер пропускал «действующего лица нет вообще: «задумана»», и ответ с четырьмя двоеточиями прошёл
+        colon = lambda r: [f for f in r["flags"] if f.startswith("двоеточие в середине")]
+        quoted = "В первом блоке действующего лица нет вообще: «задумана» и «подготовлен». "
+        plain = "В первом блоке действующего лица нет вообще, есть только безличные глаголы. "
+        self.assertEqual(len(colon(S.scan(quoted * 2))), 1)
+        self.assertEqual(colon(S.scan(plain * 2)), [])
+
     def test_mid_sentence_colon_limited(self):
         colon = lambda r: [f for f in r["flags"] if f.startswith("двоеточие в середине")]
         one = "Заняться версией я не могу: у меня ограничение по трафику. "
